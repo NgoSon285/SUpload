@@ -48,6 +48,9 @@ def apply_update(s: dict, body: dict) -> dict:
     s["recycle"] = clean_recycle(s.get("recycle"))
     s["review_dir"] = str(s.get("review_dir") or "").strip()
     s["headless"] = bool(s.get("headless"))
+    from ..integrations.donut import clean_url
+    s["donut_url"] = clean_url(s.get("donut_url"))
+    s["donut_token"] = str(s.get("donut_token") or "").strip()
     s["fb_schedule"] = bool(s.get("fb_schedule"))
     return s
 

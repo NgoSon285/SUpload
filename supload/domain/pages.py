@@ -1,7 +1,8 @@
 """Các Page được kết nối. Mỗi Page có cách đăng riêng:
 
   kind="api"     -> fb_page_id + token (Graph API)
-  kind="browser" -> url (điều khiển trình duyệt, dùng chung phiên đăng nhập fb_profile/)
+  kind="browser" -> url (điều khiển trình duyệt): dùng chung phiên đăng nhập fb_profile/, hoặc profile Donut
+                    riêng của Page (donut_profile_id, xem integrations/donut.py)
 """
 from __future__ import annotations
 
@@ -13,14 +14,15 @@ from .posts import ACTIVE
 KINDS = ("api", "browser")
 LEGACY_KEYS = ("method", "page_id", "page_token", "page_name", "page_url")
 FB_URL_RE = re.compile(r"^https?://(www\.|m\.|web\.)?facebook\.com/.+", re.I)
+DONUT_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
 
-def new_page(kind: str, *, name: str = "", fb_page_id: str = "", token: str = "", url: str = "") -> dict:
+def new_page(kind: str, *, name: str = "", fb_page_id: str = "", token: str = "", url: str = "", donut_profile_id: str = "") -> dict:
     """Tạo Page mới (đã kiểm tra). Ném ValueError nếu thiếu thông tin."""
     if kind not in KINDS:
         raise ValueError("Cách đăng không hợp lệ")
     page = {"id": new_id("pg_", 8), "kind": kind, "name": "", "fb_page_id": "", "token": "", "url": "", "created_at": now_iso()}
-    return update_page(page, {"name": name, "fb_page_id": fb_page_id, "token": token, "url": url})
+    return update_page(page, {"name": name, "fb_page_id": fb_page_id, "token": token, "url": url, "donut_profile_id": donut_profile_id})
 
 
 def update_page(page: dict, body: dict) -> dict:
@@ -30,6 +32,13 @@ def update_page(page: dict, body: dict) -> dict:
             page[k] = str(body[k]).strip()
     if body.get("token"):
         page["token"] = str(body["token"]).strip()
+    if body.get("donut_profile_id") is not None:  # "" = bỏ profile Donut, dùng phiên fb_profile/ chung
+        did = str(body["donut_profile_id"]).strip()
+        if did and not DONUT_ID_RE.match(did):
+            raise ValueError("Id profile Donut không hợp lệ")
+        page["donut_profile_id"] = did
+    if page["kind"] == "api" or not page.get("donut_profile_id"):
+        page.pop("donut_profile_id", None)  # chỉ Page qua trình duyệt mới dùng profile Donut
     if page["kind"] == "api":
         if not page["fb_page_id"] or not page["token"]:
             raise ValueError("Page qua API cần Page ID và Page Token")

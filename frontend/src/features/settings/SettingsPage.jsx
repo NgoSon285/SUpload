@@ -24,6 +24,7 @@ export default function SettingsPage() {
     fb_schedule: s.fb_schedule ?? true, headless: !!s.headless, min_gap: String(s.min_gap ?? 300),
     daily_max: s.daily_max ?? 20, keep_done_days: String(s.keep_done_days ?? 90),
     ai_provider: s.ai_provider || "openai", ai_key: "", ai_model: s.ai_model || "gpt-5.4-mini", ai_base_url: s.ai_base_url || "",
+    donut_url: s.donut_url || "http://127.0.0.1:10108", donut_token: "",
   });
   const [providers, setProviders] = useState({});
   useEffect(() => { aiApi.models().then((r) => setProviders(r.providers)).catch(() => {}); }, []);
@@ -32,7 +33,7 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState(false);
 
   // giữ ô key: key đang xem (bấm con mắt) không tính là sửa, nếu không sẽ bị xoá mỗi lần trạng thái tải lại
-  useEffect(() => { if (!dirty) setF((x) => ({ ...initial(), ai_key: x.ai_key })); }, [state]); // eslint-disable-line
+  useEffect(() => { if (!dirty) setF((x) => ({ ...initial(), ai_key: x.ai_key, donut_token: x.donut_token })); }, [state]); // eslint-disable-line
 
   const set = (k) => (v) => { const val = eventValue(v); setF((x) => ({ ...x, [k]: val })); setDirty(true); };
   const prov = providers[f.ai_provider] || {};
@@ -43,7 +44,7 @@ export default function SettingsPage() {
       const { ai_key, ...rest } = f;
       await settingsApi.save({ ...rest, [`${f.ai_provider}_api_key`]: ai_key, min_gap: Number(f.min_gap), daily_max: Number(f.daily_max) || 0, keep_done_days: Number(f.keep_done_days) });
       setDirty(false);
-      setF((x) => ({ ...x, ai_key: "" }));
+      setF((x) => ({ ...x, ai_key: "", donut_token: "" }));
       await refresh();
       notifyOk("Đã lưu cài đặt");
     } catch (e) { notifyErr(e.message); }
@@ -79,6 +80,20 @@ export default function SettingsPage() {
             checked={f.headless} onChange={set("headless")} label="Chạy ẩn trình duyệt (Page qua trình duyệt)" disabled={!hasBrowser}
             description="Không hiện cửa sổ khi đăng. Nên tắt trong vài lần đầu để theo dõi."
           />
+          <div>
+            <Text size="sm" fw={500}>Donut Browser (tuỳ chọn)</Text>
+            <Text size="xs" c="dimmed" mb={6}>
+              Page qua trình duyệt có thể đăng bằng một profile Donut riêng, với proxy và fingerprint riêng thay vì phiên Facebook chung.
+              Bật API trong Donut (Cài đặt → API), dán token ở đây, rồi chọn profile cho từng Page (nút ⋯ của Page).
+            </Text>
+            <Group align="flex-start" grow maw={620}>
+              <TextInput label="Địa chỉ API Donut" value={f.donut_url} onChange={set("donut_url")} placeholder="http://127.0.0.1:10108" data-testid="donut-url" />
+              <PasswordInput
+                label="Token API Donut" value={f.donut_token} onChange={set("donut_token")} autoComplete="new-password" data-testid="donut-token"
+                placeholder={s.donut_token_set ? `đã lưu${s.donut_token_tail ? ` (…${s.donut_token_tail})` : ""}` : "dán token"}
+              />
+            </Group>
+          </div>
         </Step>
 
         <Step n={4} title="Giới hạn an toàn">

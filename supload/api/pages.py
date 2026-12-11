@@ -55,7 +55,7 @@ def edit_page(page_id):
         if not page:
             return error("Không tìm thấy Page", 404)
         try:
-            pages_domain.update_page(page, {k: body.get(k) for k in ("name", "fb_page_id", "token", "url")})
+            pages_domain.update_page(page, {k: body.get(k) for k in ("name", "fb_page_id", "token", "url", "donut_profile_id")})
         except ValueError as e:
             return error(str(e))
         if body.get("token") or body.get("fb_page_id"):
@@ -133,7 +133,7 @@ def test_page(page_id):
     if not page:
         return error("Không tìm thấy Page", 404)
     if page["kind"] == "browser":
-        start_browser_job("check")
+        start_browser_job("check", page)
         return jsonify(ok=True, pending=True, text="Đang kiểm tra đăng nhập trong trình duyệt...")
     ok, err, code, name = s.publisher.check_page(page)
     with s.store.transaction() as data:

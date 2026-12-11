@@ -87,11 +87,12 @@ class Publisher:
             raise browser.PostError("Page này chưa có địa chỉ facebook.com/…")
         if post.get("video_kind") == "reel" and post.get("video"):
             raise browser.PostError("Reels chỉ đăng được qua Graph API, chưa hỗ trợ cách Trình duyệt")
-        browser.configure(self.config.profile_dir, self.config.screenshot_dir)
+        browser.configure(self.config.profile_dir, self.config.screenshot_dir, browser.donut_config(settings))
         files = [str(self.config.upload_dir / post["video"])] if post.get("video") else self._photos(post)
         with self.runtime.browser_lock:
             self.runtime.worker = f"Đang đăng qua trình duyệt lên {page['name']}..."
-            browser.post_once(page["url"], self._video_message(post), files, settings.get("headless", False))
+            browser.post_once(page["url"], self._video_message(post), files, settings.get("headless", False),
+                              donut_profile_id=page.get("donut_profile_id", ""))
         return "đã đăng qua trình duyệt"
 
     # ---------------------------------------------------------------- hẹn giờ trên Facebook

@@ -75,7 +75,7 @@ playwright install chromium
 python app.py
 ```
 
-Trình duyệt sẽ tự mở <http://127.0.0.1:5000>. Nếu không tự mở, bạn copy địa chỉ đó dán vào trình duyệt.
+Trình duyệt sẽ tự mở <http://127.0.0.1:5050>. Nếu không tự mở, bạn copy địa chỉ đó dán vào trình duyệt.
 
 - **Windows**: lần sau chỉ cần bấm đúp `start.bat` (tự dùng môi trường ảo `.venv` nếu có).
 - **macOS / Linux**: lần sau chạy `source .venv/bin/activate` rồi `python app.py`.
@@ -95,7 +95,7 @@ Trình duyệt sẽ tự mở <http://127.0.0.1:5000>. Nếu không tự mở, b
    bấm **More info → Run anyway**.
 3. Dữ liệu (`data.json`, `uploads/`, `backups/`) nằm ngay trong thư mục đó; chép cả thư mục là mang được sang máy khác.
 4. **Khởi động cùng Windows:** _Cài đặt → Ứng dụng → Khởi động cùng Windows_. Mỗi lần đăng nhập Windows, SUpload tự
-   chạy ẩn (không cửa sổ, không mở trình duyệt); mở giao diện bằng <http://127.0.0.1:5000>, tắt bằng nút **Tắt ứng dụng**.
+   chạy ẩn (không cửa sổ, không mở trình duyệt); mở giao diện bằng <http://127.0.0.1:5050>, tắt bằng nút **Tắt ứng dụng**.
 
 Bản `.exe` không có cách đăng **Trình duyệt** (cần Playwright + Chromium, rất nặng); dùng Page qua Graph API, hoặc chạy
 từ mã nguồn bằng Python nếu cần cách Trình duyệt.
@@ -152,6 +152,17 @@ hoặc gỡ quyền của App). User Token bạn dán vào không được lưu 
    Ứng dụng tự nhận biết khi đăng nhập xong và đóng cửa sổ. Mọi Page cách này dùng chung lần đăng nhập đó.
 3. Nhập địa chỉ Page, ví dụ `https://www.facebook.com/TenPageCuaBan`, rồi bấm **Thêm Page**. Lặp lại cho Page khác.
 4. Để tắt “Chạy ẩn trình duyệt” (mục _Cách đăng_) trong vài lần đầu để quan sát.
+
+**Mỗi Page một profile Donut Browser (tuỳ chọn).** Thay vì mọi Page dùng chung một lần đăng nhập, mỗi Page có thể đăng
+qua một profile riêng của [Donut Browser](https://github.com/NgoSon285/donutbrowser) với proxy và fingerprint riêng:
+
+1. Trong Donut: tạo profile cho Page, bật API (Cài đặt → API) và chép token.
+2. Trong SUpload: **Cài đặt → Cách đăng → Donut Browser**, dán token, bấm Lưu.
+3. Ở Page: nút **⋯ → Profile Donut Browser…**, chọn profile, Lưu, rồi bấm **Mở để đăng nhập** và đăng nhập Facebook trong cửa sổ đó (một lần).
+4. Bấm **Kiểm tra** ở Page để xác nhận đã đăng nhập.
+
+SUpload mở profile qua API của Donut (`POST /v1/profiles/{id}/run`) và điều khiển qua CDP; xong thì tắt profile nếu chính SUpload đã mở nó.
+Donut chỉ cho điều khiển khi tài khoản Donut có quyền browser automation; nếu không, bài báo lỗi “402” và bạn có thể bỏ profile Donut để quay về phiên chung.
 
 ### Quản lý các Page
 
@@ -448,7 +459,7 @@ Mặc định các thư mục này nằm cạnh `app.py`. Muốn để chỗ kh�
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `python` không được nhận diện                                 | Cài lại Python, tích “Add to PATH”; hoặc dùng `py` (Windows) / `python3` (macOS, Linux).                                      |
 | “SUpload đã chạy ở cửa sổ khác”                               | Đã có một cửa sổ đang chạy: dùng giao diện đó (vừa được mở lại). Muốn khởi động lại thì tắt cửa sổ cũ bằng `Ctrl + C` trước.  |
-| `Address already in use` / cổng 5000 bận                      | Chạy ở cổng khác: Windows `set PORT=5050` rồi `python app.py`; macOS/Linux `PORT=5050 python app.py`.                         |
+| `Address already in use` / cổng 5050 bận                      | Chạy ở cổng khác: Windows `set PORT=5060` rồi `python app.py`; macOS/Linux `PORT=5060 python app.py`.                         |
 | Trang trắng, báo “Chưa có giao diện”                          | Thư mục `web/` bị thiếu: tải lại mã nguồn, hoặc build lại (mục 12).                                                           |
 | Lỗi `[190] ...`                                               | Token hết hạn/không hợp lệ: lấy User Token mới ở Graph API Explorer, rồi menu **⋯** của Page → _Đổi Access Token_.                                    |
 | Lỗi `[200] ...` hoặc `[10] ...`                               | Thiếu quyền: tạo lại token với đủ 3 quyền và nhớ **chọn đúng Page** khi cấp quyền.                                            |
@@ -500,7 +511,7 @@ npm test
 Mã nguồn giao diện nằm trong `frontend/` (Vite + React 18, Mantine, React Flow, Tabler Icons). Cần Node.js 18+.
 
 ```bash
-python app.py                 # cửa sổ 1: chạy API ở cổng 5000
+python app.py                 # cửa sổ 1: chạy API ở cổng 5050
 cd frontend && npm install    # cửa sổ 2
 npm run dev                   # http://localhost:5173, tự tải lại khi sửa code
 npm run build                 # build ra ../web để python app.py phục vụ

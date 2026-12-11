@@ -200,8 +200,9 @@ def fake_browser(monkeypatch):
         pass
 
     fake.PostError = PostError
-    fake.configure = lambda profile, shots: seen.update(profile=profile)
-    fake.post_once = lambda url, msg, photos, headless: seen.update(url=url, msg=msg, headless=headless)
+    fake.donut_config = lambda s: {"url": s.get("donut_url", ""), "token": s.get("donut_token", "")}
+    fake.configure = lambda profile, shots, donut=None: seen.update(profile=profile, donut=donut)
+    fake.post_once = lambda url, msg, photos, headless, donut_profile_id="": seen.update(url=url, msg=msg, headless=headless, donut_profile_id=donut_profile_id)
     monkeypatch.setitem(sys.modules, "supload.integrations.browser", fake)
     monkeypatch.setattr(integrations, "browser", fake, raising=False)
     return seen
@@ -220,7 +221,27 @@ def test_browser_mode_posts_with_link_appended(client, svc, fake_browser):
     svc.scheduler.process_one()
     assert {k: fake_browser[k] for k in ("url", "msg", "headless")} == {"url": "https://www.facebook.com/p", "msg": "Xem\nhttps://ex.com", "headless": True}
     assert fake_browser["profile"] == svc.config.profile_dir  # dùng đúng thư mục phiên đăng nhập
+    assert fake_browser["donut_profile_id"] == ""  # không gắn Donut: phiên fb_profile/ chung
     assert state(client)["posts"][0]["status"] == "done"
+
+
+def test_browser_page_with_donut_profile_posts_through_it(client, svc, fake_browser):
+    client.post("/api/settings", json={"min_gap": 0, "donut_url": "http://127.0.0.1:10108/", "donut_token": "tok_1"})
+    r = client.post("/api/pages", json={"kind": "browser", "url": "https://www.facebook.com/p"})
+    pid = r.get_json()["page"]["id"]
+    assert client.put(f"/api/pages/{pid}", json={"donut_profile_id": "../x"}).status_code == 400
+    assert client.put(f"/api/pages/{pid}", json={"donut_profile_id": "prof-1"}).status_code == 200
+    add(client, message="Qua Donut")
+    svc.scheduler.process_one()
+    assert fake_browser["donut_profile_id"] == "prof-1"
+    assert fake_browser["donut"] == {"url": "http://127.0.0.1:10108", "token": "tok_1"}
+    assert state(client)["posts"][0]["status"] == "done"
+    s = client.get("/api/state").get_json()["settings"]
+    assert s["donut_token"] == "" and s["donut_token_set"] is True  # token không gửi về trình duyệt
+    # bỏ profile Donut: Page quay về phiên chung
+    client.put(f"/api/pages/{pid}", json={"donut_profile_id": ""})
+    page = next(p for p in client.get("/api/pages").get_json()["pages"] if p["id"] == pid)
+    assert "donut_profile_id" not in page
 
 
 def test_browser_page_never_hands_off_to_facebook(client, svc, fake_browser, graph):

@@ -112,5 +112,6 @@ export const settingsApi = {
   testConnection: () => post("/api/test-connection"),
   fetchPages: (body) => post("/api/fb/pages", body),
   selectPage: (id) => post("/api/fb/select-page", { id }),
-  browser: (action) => post(`/api/browser/${action}`),
+  browser: (action, pageId) => post(`/api/browser/${action}`, pageId ? { page_id: pageId } : {}),
+  donut: () => api("/api/donut"),
 };

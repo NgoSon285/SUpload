@@ -88,7 +88,7 @@ def select_page():
     return jsonify(ok=True, page_id=page["id"])
 
 
-def _browser_job(rt, config, action: str) -> None:
+def _browser_job(rt, config, action: str, settings: dict, donut_profile_id: str = "") -> None:
     try:
         from ..integrations import browser
     except ImportError:
@@ -98,9 +98,9 @@ def _browser_job(rt, config, action: str) -> None:
         rt.login = "busy"
         return
     try:
-        browser.configure(config.profile_dir, config.screenshot_dir)
+        browser.configure(config.profile_dir, config.screenshot_dir, browser.donut_config(settings))
         rt.login = "waiting" if action == "login" else "checking"
-        ok = browser.login_wait() if action == "login" else browser.check_login()
+        ok = browser.login_wait(donut_profile_id=donut_profile_id) if action == "login" else browser.check_login(donut_profile_id=donut_profile_id)
         rt.login = "yes" if ok else "no"
     except Exception as e:  # noqa: BLE001
         msg = str(e).splitlines()[0] if str(e) else e.__class__.__name__
@@ -111,14 +111,29 @@ def _browser_job(rt, config, action: str) -> None:
         rt.browser_lock.release()
 
 
-def start_browser_job(action: str) -> None:
+def start_browser_job(action: str, page: dict | None = None) -> None:
+    """Đăng nhập / kiểm tra trình duyệt: profile Donut của `page` nếu có, nếu không thì fb_profile/ chung."""
     s = services()
-    threading.Thread(target=_browser_job, args=(s.runtime, s.config, action), daemon=True).start()
+    settings = s.store.load()["settings"]
+    donut_id = (page or {}).get("donut_profile_id", "")
+    threading.Thread(target=_browser_job, args=(s.runtime, s.config, action, settings, donut_id), daemon=True).start()
 
 
 @bp.post("/browser/<action>")
 def browser_action(action):
+    """{page_id?}: Page có profile Donut thì đăng nhập / kiểm tra trong profile đó."""
     if action not in ("login", "check"):
         return error("unknown", 404)
-    start_browser_job(action)
+    body = request.get_json(silent=True) or {}
+    page = pages_domain.find(services().store.load(), body["page_id"]) if body.get("page_id") else None
+    start_browser_job(action, page)
     return jsonify(ok=True)
+
+
+@bp.get("/donut")
+def donut_status():
+    """Kết nối Donut Browser + danh sách profile để gắn cho Page."""
+    from ..integrations import donut
+
+    s = services().store.load()["settings"]
+    return jsonify(donut.status(s.get("donut_url", ""), s.get("donut_token", "")))

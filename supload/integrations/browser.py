@@ -1,6 +1,7 @@
 """Đăng bài lên Facebook Page bằng cách điều khiển trình duyệt (Playwright).
 
-Người dùng tự đăng nhập 1 lần; phiên được lưu trong thư mục profile. Không lưu mật khẩu.
+Người dùng tự đăng nhập 1 lần; phiên được lưu trong thư mục profile (fb_profile/), hoặc trong profile Donut Browser
+riêng của Page (donut_profile_id, điều khiển qua CDP). Không lưu mật khẩu.
 Nếu Facebook đổi chữ trên nút, sửa các biểu thức RE_* bên dưới.
 """
 from __future__ import annotations
@@ -8,6 +9,7 @@ from __future__ import annotations
 import random
 import re
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -17,10 +19,19 @@ PROFILE_DIR = Path("fb_profile")
 SHOT_DIR = Path("screenshots")
 
 
-def configure(profile_dir: Path, shot_dir: Path) -> None:
-    """Đặt thư mục lưu phiên đăng nhập và ảnh chụp lỗi (ứng dụng gọi khi khởi động)."""
-    global PROFILE_DIR, SHOT_DIR
+DONUT: dict = {"url": "", "token": ""}
+
+
+def donut_config(settings: dict) -> dict:
+    return {"url": settings.get("donut_url", ""), "token": settings.get("donut_token", "")}
+
+
+def configure(profile_dir: Path, shot_dir: Path, donut: dict | None = None) -> None:
+    """Đặt thư mục lưu phiên đăng nhập, ảnh chụp lỗi và kết nối Donut Browser (ứng dụng gọi trước mỗi lần dùng)."""
+    global PROFILE_DIR, SHOT_DIR, DONUT
     PROFILE_DIR, SHOT_DIR = Path(profile_dir), Path(shot_dir)
+    if donut is not None:
+        DONUT = {"url": donut.get("url", ""), "token": donut.get("token", "")}
 HOME = "https://www.facebook.com/"
 
 # Nhãn giao diện tiếng Việt + tiếng Anh
@@ -46,6 +57,37 @@ def open_context(pw, headless: bool) -> BrowserContext:
         locale="vi-VN",
         viewport={"width": 1280, "height": 900},
     )
+
+
+@contextmanager
+def session(pw, headless: bool, donut_profile_id: str = ""):
+    """Trình duyệt để đăng: profile Donut của Page nếu có, nếu không thì fb_profile/ chung. Luôn được đóng/ngắt khi xong."""
+    if not donut_profile_id:
+        ctx = open_context(pw, headless)
+        try:
+            yield ctx
+        finally:
+            ctx.close()
+        return
+    from .donut import Donut, DonutError
+
+    donut = Donut(DONUT["url"], DONUT["token"])
+    try:
+        port, attached = donut.run(donut_profile_id, headless)
+    except DonutError as e:
+        raise PostError(str(e)) from e
+    browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+    try:
+        if not browser.contexts:
+            raise PostError("Profile Donut không có cửa sổ trình duyệt nào")
+        yield browser.contexts[0]
+    finally:
+        browser.close()  # chỉ ngắt kết nối CDP
+        if not attached:  # mình mở thì mình tắt; profile người dùng đang mở thì để nguyên
+            try:
+                donut.kill(donut_profile_id)
+            except DonutError:
+                pass
 
 
 def is_logged_in(page: Page) -> bool:
@@ -115,16 +157,15 @@ def create_post(page: Page, message: str, photos: list[str]) -> None:
     pause(2, 4)
 
 
-def run_posts(page_url: str, posts: list[dict], headless: bool, delay: tuple[int, int], log=lambda entry: None) -> int:
+def run_posts(page_url: str, posts: list[dict], headless: bool, delay: tuple[int, int], log=lambda entry: None,
+              donut_profile_id: str = "") -> int:
     SHOT_DIR.mkdir(exist_ok=True)
     ok = 0
-    with sync_playwright() as pw:
-        ctx = open_context(pw, headless)
+    with sync_playwright() as pw, session(pw, headless, donut_profile_id) as ctx:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(HOME, wait_until="domcontentloaded")
         pause(2, 3)
         if not is_logged_in(page):
-            ctx.close()
             raise PostError("Chưa đăng nhập. Chạy: python browser_poster.py login")
         switch_to_page_profile(page, page_url)
 
@@ -146,14 +187,12 @@ def run_posts(page_url: str, posts: list[dict], headless: bool, delay: tuple[int
                 time.sleep(wait)
                 page.reload(wait_until="domcontentloaded")
                 pause(2, 3)
-        ctx.close()
     return ok
 
 
-def login_wait(timeout: int = 600) -> bool:
+def login_wait(timeout: int = 600, donut_profile_id: str = "") -> bool:
     """Mở trình duyệt, chờ người dùng tự đăng nhập (dùng cho giao diện, không cần nhấn Enter)."""
-    with sync_playwright() as pw:
-        ctx = open_context(pw, headless=False)
+    with sync_playwright() as pw, session(pw, False, donut_profile_id) as ctx:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(HOME)
         end = time.time() + timeout
@@ -168,29 +207,21 @@ def login_wait(timeout: int = 600) -> bool:
                     break
             except Exception:  # noqa: BLE001 - người dùng đóng cửa sổ
                 break
-        try:
-            ctx.close()
-        except Exception:  # noqa: BLE001
-            pass
         return ok
 
 
-def check_login(headless: bool = True) -> bool:
-    with sync_playwright() as pw:
-        ctx = open_context(pw, headless)
+def check_login(headless: bool = True, donut_profile_id: str = "") -> bool:
+    with sync_playwright() as pw, session(pw, headless, donut_profile_id) as ctx:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(HOME, wait_until="domcontentloaded")
         pause(2, 3)
-        ok = is_logged_in(page)
-        ctx.close()
-        return ok
+        return is_logged_in(page)
 
 
-def post_once(page_url: str, message: str, photos: list[str], headless: bool) -> None:
+def post_once(page_url: str, message: str, photos: list[str], headless: bool, donut_profile_id: str = "") -> None:
     """Đăng 1 bài; ném PostError (kèm đường dẫn ảnh chụp lỗi) nếu thất bại."""
     SHOT_DIR.mkdir(exist_ok=True)
-    with sync_playwright() as pw:
-        ctx = open_context(pw, headless)
+    with sync_playwright() as pw, session(pw, headless, donut_profile_id) as ctx:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             page.goto(HOME, wait_until="domcontentloaded")
@@ -208,5 +239,3 @@ def post_once(page_url: str, message: str, photos: list[str], headless: bool) ->
             except Exception:  # noqa: BLE001
                 pass
             raise PostError(f"{e.__class__.__name__}: {str(e).splitlines()[0]} (ảnh chụp: {shot})") from e
-        finally:
-            ctx.close()

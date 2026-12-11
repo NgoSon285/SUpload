@@ -28,6 +28,9 @@ def default_settings() -> dict:
         "app_id": os.getenv("FB_APP_ID", ""),  # dùng để lấy danh sách Page từ User Token
         "app_secret": os.getenv("FB_APP_SECRET", ""),
         "headless": False,  # cách Trình duyệt: chạy ẩn
+        # Donut Browser (integrations/donut.py): Page qua trình duyệt có thể đăng bằng một profile Donut riêng
+        "donut_url": "http://127.0.0.1:10108",
+        "donut_token": "",
         # hẹn giờ trên Facebook (chỉ cách API)
         "fb_schedule": True,
         # giới hạn an toàn (cả hai cách)
@@ -52,7 +55,7 @@ def default_settings() -> dict:
     }
 
 
-SECRET_KEYS = ("app_secret", "openai_api_key", "deepseek_api_key", "gemini_api_key")
+SECRET_KEYS = ("app_secret", "openai_api_key", "deepseek_api_key", "gemini_api_key", "donut_token")
 
 
 def data_home() -> Path:

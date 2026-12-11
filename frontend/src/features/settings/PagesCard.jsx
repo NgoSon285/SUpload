@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { ActionIcon, Alert, Avatar, Badge, Button, Group, Menu, Modal, Paper, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { ActionIcon, Alert, Avatar, Badge, Button, Group, Menu, Modal, Paper, PasswordInput, Select, Stack, Text, TextInput } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { IconDots, IconKey, IconPencil, IconPlugConnected, IconStar, IconTrash } from "@tabler/icons-react";
+import { IconBrowser, IconDots, IconKey, IconPencil, IconPlugConnected, IconStar, IconTrash, IconWorld } from "@tabler/icons-react";
 
-import { pagesApi } from "../../api/endpoints";
+import { pagesApi, settingsApi } from "../../api/endpoints";
 import { notifyErr, notifyOk } from "../../components";
 import { KIND_LABEL, pageInitial } from "../../lib/page";
 import { when } from "../../lib/time";
@@ -19,6 +19,51 @@ function HealthLine({ page }) {
     : <Text size="xs" c="red" data-testid="health-bad">● {h.error}</Text>;
 }
 
+/** Chọn profile Donut Browser cho một Page qua trình duyệt (hoặc bỏ, dùng phiên Facebook chung). */
+function DonutModal({ page, donut, onClose, onChanged }) {
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setValue(page?.donut_profile_id || ""); }, [page]);
+  if (!page) return null;
+  const options = [
+    { value: "", label: "Không dùng Donut (phiên Facebook chung)" },
+    ...(donut?.profiles || []).map((p) => ({ value: p.id, label: p.name + (p.running ? " (đang mở)" : "") })),
+    ...(value && !(donut?.profiles || []).some((p) => p.id === value) ? [{ value, label: value }] : []),
+  ];
+  const save = async () => {
+    setSaving(true);
+    try { await pagesApi.edit(page.id, { donut_profile_id: value }); notifyOk(value ? "Page sẽ đăng qua profile Donut" : "Page dùng lại phiên Facebook chung"); onChanged(); onClose(); }
+    catch (e) { notifyErr(e.message); }
+    setSaving(false);
+  };
+  const login = async () => {  // mở profile Donut để đăng nhập Facebook trong đó
+    try { await settingsApi.browser("login", page.id); notifyOk("Đang mở profile Donut: đăng nhập Facebook trong cửa sổ đó"); onChanged(); }
+    catch (e) { notifyErr(e.message); }
+  };
+  return (
+    <Modal opened onClose={onClose} title={<Text fw={600}>Profile Donut · {page.name}</Text>} centered radius="lg">
+      <Stack>
+        {!donut ? <Text size="sm" c="dimmed">Đang kết nối Donut…</Text>
+          : !donut.has_token ? <Alert color="orange" variant="light" py="xs"><Text size="sm">Chưa có token Donut: Cài đặt → Cách đăng → Donut Browser.</Text></Alert>
+          : donut.error && <Alert color="red" variant="light" py="xs"><Text size="sm">{donut.error}</Text></Alert>}
+        <Select label="Profile" data={options} value={value} onChange={(v) => setValue(v ?? "")} allowDeselect={false} data-testid="donut-profile" />
+        <Text size="xs" c="dimmed">
+          Mỗi Page nên một profile riêng (proxy + fingerprint riêng). Đăng nhập Facebook trong profile đó một lần, rồi bấm Kiểm tra ở Page.
+        </Text>
+        <Group justify="space-between">
+          <Button variant="subtle" leftSection={<IconWorld size={16} />} disabled={!page.donut_profile_id || page.donut_profile_id !== value} onClick={login}>
+            Mở để đăng nhập
+          </Button>
+          <Group gap="xs">
+            <Button variant="default" onClick={onClose}>Huỷ</Button>
+            <Button onClick={save} loading={saving} disabled={value === (page.donut_profile_id || "")}>Lưu</Button>
+          </Group>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 /** Danh sách Page đã kết nối và thao tác trên từng Page. */
 export function PagesCard({ pages, perPageToday, dailyMax, login, longLived, onChanged }) {
   const [results, setResults] = useState({}); // {pageId: {color, text}}
@@ -27,6 +72,11 @@ export function PagesCard({ pages, perPageToday, dailyMax, login, longLived, onC
   const [tokenFor, setTokenFor] = useState(null); // Page đang đổi Access Token
   const [token, setToken] = useState("");
   const [savingToken, setSavingToken] = useState(false);
+  const [donutFor, setDonutFor] = useState(null); // Page đang chọn profile Donut
+  const [donut, setDonut] = useState(null); // trạng thái Donut + danh sách profile
+  const usesDonut = pages.some((p) => p.donut_profile_id);
+  useEffect(() => { if (usesDonut || donutFor) settingsApi.donut().then(setDonut).catch(() => {}); }, [usesDonut, donutFor]);
+  const donutName = (id) => donut?.profiles?.find((x) => x.id === id)?.name || id;
 
   const test = async (p) => {
     setResults((r) => ({ ...r, [p.id]: { color: "orange", text: "Đang kiểm tra…" } }));
@@ -79,7 +129,7 @@ export function PagesCard({ pages, perPageToday, dailyMax, login, longLived, onC
                   {p.instagram && <Badge size="xs" color="pink" variant="light" style={{ textTransform: "none" }}>Instagram @{p.instagram.username}</Badge>}
                 </Group>
                 <Text size="xs" c="dimmed" truncate>
-                  {KIND_LABEL[p.kind]} · {p.kind === "api" ? `ID ${p.fb_page_id}` : p.url}
+                  {KIND_LABEL[p.kind]}{p.donut_profile_id && ` (Donut: ${donutName(p.donut_profile_id)})`} · {p.kind === "api" ? `ID ${p.fb_page_id}` : p.url}
                   {" · "}hôm nay {perPageToday?.[p.id] ?? 0}{dailyMax ? `/${dailyMax}` : ""} bài
                 </Text>
                 <HealthLine page={p} />
@@ -93,6 +143,7 @@ export function PagesCard({ pages, perPageToday, dailyMax, login, longLived, onC
                   {!p.default && <Menu.Item leftSection={<IconStar size={16} />} onClick={() => setDefault(p)}>Đặt làm mặc định</Menu.Item>}
                   <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setRenaming(p); setName(p.name); }}>Đổi tên hiển thị</Menu.Item>
                   {p.kind === "api" && <Menu.Item leftSection={<IconKey size={16} />} onClick={() => { setTokenFor(p); setToken(""); }}>Đổi Access Token</Menu.Item>}
+                  {p.kind === "browser" && <Menu.Item leftSection={<IconBrowser size={16} />} onClick={() => setDonutFor(p)}>Profile Donut Browser…</Menu.Item>}
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => remove(p)}>Xoá Page</Menu.Item>
                 </Menu.Dropdown>
@@ -124,6 +175,8 @@ export function PagesCard({ pages, perPageToday, dailyMax, login, longLived, onC
           </Group>
         </Stack>
       </Modal>
+
+      <DonutModal page={donutFor} donut={donut} onClose={() => setDonutFor(null)} onChanged={onChanged} />
 
       <Modal opened={!!renaming} onClose={() => setRenaming(null)} title={<Text fw={600}>Đổi tên hiển thị</Text>} centered radius="lg">
         <Stack>
