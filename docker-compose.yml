@@ -1,0 +1,32 @@
+# Chạy SUpload trên VPS: `docker compose up -d --build`. Cấu hình trong file .env (xem .env.server.example).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SUPLOAD_PUBLIC_URL: https://${DOMAIN}
+    volumes:
+      - ./data:/data          # toàn bộ dữ liệu: data.json, ảnh/video, sao lưu, khoá phiên
+    expose:
+      - "8000"                # chỉ Caddy truy cập được, không mở ra Internet
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # chứng chỉ HTTPS (tự xin và gia hạn từ Let's Encrypt)
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

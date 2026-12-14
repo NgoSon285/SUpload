@@ -27,6 +27,13 @@ def index():
     return send_from_directory(web, "index.html")
 
 
+@bp.get("/healthz")
+def healthz():
+    """Kiểm tra sống (Docker HEALTHCHECK, giám sát): không cần đăng nhập, không lộ dữ liệu."""
+    services().store.load()  # đọc được dữ liệu
+    return jsonify(ok=True)
+
+
 @bp.get("/uploads/<path:name>")
 def uploaded(name):
     return send_from_directory(services().config.upload_dir, name)

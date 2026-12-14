@@ -132,3 +132,8 @@ def test_local_mode_has_no_login(client):
     assert client.get("/api/auth/me").get_json() == {"server": False, "user": None, "needs_setup": False}
     assert client.get("/api/state").status_code == 200
     assert client.post("/api/posts", json={"message": "x"}).status_code != 403
+
+
+def test_healthz_is_public(c):
+    r = c.get("/healthz")
+    assert r.status_code == 200 and r.get_json() == {"ok": True}

@@ -19,3 +19,5 @@ supload.lock
 backups/
 build/
 dist/
+data/
+secret_key

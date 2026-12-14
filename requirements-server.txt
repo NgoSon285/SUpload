@@ -1,0 +1,7 @@
+# Chạy trên máy chủ (Docker): như requirements.txt nhưng bỏ playwright (không đăng qua trình duyệt) và thêm gunicorn
+requests>=2.31
+python-dotenv>=1.0
+flask>=3.0
+openpyxl>=3.1
+openai>=1.40
+gunicorn>=22

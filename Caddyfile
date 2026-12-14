@@ -1,0 +1,17 @@
+# HTTPS tự động cho SUpload. Tên miền lấy từ biến DOMAIN trong .env.
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 1GB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy app:8000 {
+		transport http {
+			read_timeout 15m
+			write_timeout 15m
+		}
+	}
+}
