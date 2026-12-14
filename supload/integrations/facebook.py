@@ -232,6 +232,10 @@ class PagePoster:
             "access_token": self.token, "recipient": json.dumps({"comment_id": comment_id}),
             "message": json.dumps({"text": message}, ensure_ascii=False), "messaging_type": "RESPONSE"})
 
+    def subscribe_app(self, fields: list[str]) -> dict:
+        """Đăng ký App nhận webhook của Page (vd "feed" = bài viết, bình luận). Cần quyền pages_manage_metadata."""
+        return call("POST", f"{self.page_id}/subscribed_apps", data={"access_token": self.token, "subscribed_fields": ",".join(fields)})
+
     def delete(self, post_id: str) -> None:
         """Xoá bài (dùng để huỷ bài đã hẹn giờ)."""
         call("DELETE", post_id, params={"access_token": self.token})
@@ -264,7 +268,7 @@ class InstagramPoster:
     đăng xong thì xoá. Video/Reels được tải thẳng lên (resumable upload).
     """
 
-    def __init__(self, ig_user_id: str, page: PagePoster, sleep=time.sleep, wait_seconds: int = 300):
+    def __init__(self, ig_user_id: str, page: PagePoster, sleep=time.sleep, wait_seconds: int = 300, public_url_for=None):
         if not ig_user_id:
             raise FBError("Page chưa liên kết tài khoản Instagram doanh nghiệp (bấm Kiểm tra ở Cài đặt để tìm lại)")
         self.ig = ig_user_id
@@ -272,9 +276,18 @@ class InstagramPoster:
         self.token = page.token
         self.sleep = sleep
         self.wait_seconds = wait_seconds
+        # khi chạy trên máy chủ: hàm trả link public của một file ảnh (None nếu không có) -> khỏi tải ảnh tạm lên Facebook
+        self.public_url_for = public_url_for
 
-    def _photo_url(self, path: str) -> tuple[str, str]:
-        """Tải ảnh lên Facebook (ẩn) rồi lấy link ảnh public. Trả về (link, id ảnh tạm)."""
+    def _photo_url(self, path: str) -> tuple[str, str | None]:
+        """Link ảnh public cho Instagram. Trả về (link, id ảnh tạm trên Facebook hoặc None).
+
+        Ảnh JPEG trên máy chủ có địa chỉ public: dùng thẳng link của SUpload. Còn lại (PNG/WEBP, chạy trên máy tính):
+        tải ảnh lên Facebook ở chế độ ẩn để lấy link (Facebook tự đổi sang JPEG mà Instagram yêu cầu)."""
+        if self.public_url_for and Path(path).suffix.lower() in (".jpg", ".jpeg"):
+            url = self.public_url_for(path)
+            if url:
+                return url, None
         photo_id = self.page._upload_photo(path, published=False)["id"]
         d = call("GET", photo_id, params={"access_token": self.token, "fields": "images"})
         images = sorted(d.get("images") or [], key=lambda i: i.get("width", 0), reverse=True)
@@ -313,7 +326,8 @@ class InstagramPoster:
             for p in paths[:IG_CAROUSEL_MAX]:
                 url, pid = self._photo_url(p)
                 urls.append(url)
-                temp.append(pid)
+                if pid:
+                    temp.append(pid)
             if len(urls) == 1:
                 return self._publish(self._container(image_url=urls[0], caption=caption))
             children = [self._container(image_url=u, is_carousel_item="true") for u in urls]

@@ -972,6 +972,8 @@ def test_web_setup_login_users_and_logout(web_page):
     card.get_by_label("Mật khẩu").fill("matkhau-nv-123")
     card.get_by_role("button", name="Thêm").click()
     card.get_by_text("nhanvien", exact=True).wait_for()
+    page.get_by_text("Bình luận tức thì (Webhook)").wait_for()
+    page.get_by_text("SUPLOAD_PUBLIC_URL").wait_for()  # chưa có tên miền: hướng dẫn đặt địa chỉ public
     assert page.get_by_text("Qua trình duyệt").count() == 0  # máy chủ: chỉ kết nối Page qua Graph API
 
     # đăng xuất rồi đăng nhập bằng nhân viên: không thấy mục Người dùng

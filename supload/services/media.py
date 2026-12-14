@@ -1,6 +1,8 @@
 """Tải ảnh/video từ link về thư mục uploads/ (dùng khi nhập bài từ bảng tính)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import mimetypes
 from pathlib import Path
 from urllib.parse import urlparse
@@ -75,3 +77,15 @@ def download_video(url: str, upload_dir: Path) -> str:
         raise ValueError(f"Không tải được video {url}: {e}") from None
     finally:
         tmp.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- link ảnh public (Instagram, khi chạy trên máy chủ)
+def media_signature(secret: str, name: str) -> str:
+    return hmac.new(secret.encode(), name.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def public_media_url(config, name: str) -> str | None:
+    """Link public có chữ ký cho một file trong uploads/ (chỉ khi chạy trên máy chủ có SUPLOAD_PUBLIC_URL)."""
+    if not (config.server and config.public_url and config.secret_key):
+        return None
+    return f"{config.public_url}/media/{media_signature(config.secret_key, name)}/{name}"

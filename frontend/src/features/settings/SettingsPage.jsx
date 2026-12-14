@@ -11,6 +11,7 @@ import { when } from "../../lib/time";
 import { AddPage } from "./AddPageCard";
 import { AppCard } from "./AppCard";
 import { UsersCard } from "../auth/UsersCard";
+import { WebhookCard } from "./WebhookCard";
 import { PagesCard } from "./PagesCard";
 import { GAPS, Step } from "./ui";
 
@@ -169,7 +170,10 @@ export default function SettingsPage() {
         </Step>
 
         {state.server ? (
-          state.user?.role === "admin" && <div id="users"><Step n={7} title="Người dùng"><UsersCard me={state.user} /></Step></div>
+          state.user?.role === "admin" && <>
+            <div id="users"><Step n={7} title="Người dùng"><UsersCard me={state.user} /></Step></div>
+            <Step n={8} title="Bình luận tức thì (Webhook)"><WebhookCard /></Step>
+          </>
         ) : (
           <Step n={7} title="Ứng dụng">
             <AppCard />

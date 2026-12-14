@@ -69,7 +69,12 @@ class Publisher:
     def instagram(self, page: dict) -> facebook.InstagramPoster:
         if page.get("kind") != "api":
             raise facebook.FBError("Instagram chỉ đăng được với Page kết nối qua Graph API")
-        return facebook.InstagramPoster((page.get("instagram") or {}).get("id", ""), self.poster(page))
+        from pathlib import Path as _P
+
+        from .media import public_media_url
+
+        return facebook.InstagramPoster((page.get("instagram") or {}).get("id", ""), self.poster(page),
+                                        public_url_for=lambda path: public_media_url(self.config, _P(path).name))
 
     def _publish_instagram(self, post: dict, page: dict) -> str:
         ig = self.instagram(page)

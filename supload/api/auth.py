@@ -29,7 +29,7 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 CSRF_HEADER = "X-SUpload"
 # chỉ quản trị viên mới được gọi (trừ GET): cài đặt, Page, người dùng, hệ thống
 ADMIN_ONLY = ("/api/settings", "/api/pages", "/api/system", "/api/auth/users", "/api/fb/", "/api/test-connection",
-              "/api/browser", "/api/review/dir", "/api/maintenance", "/api/comments/config", "/api/recycle/config")
+              "/api/browser", "/api/review/dir", "/api/webhook", "/api/maintenance", "/api/comments/config", "/api/recycle/config")
 # không dùng được trên máy chủ (cần màn hình / máy tính của người dùng)
 LOCAL_ONLY = ("/api/system/autostart", "/api/system/shutdown", "/api/review/pick", "/api/review/open", "/api/review/dir",
               "/api/browser/", "/api/donut")

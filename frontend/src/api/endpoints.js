@@ -127,3 +127,8 @@ export const authApi = {
   removeUser: (name) => api(`/api/auth/users/${encodeURIComponent(name)}`, { method: "DELETE" }),
   resetPassword: (name, password) => post(`/api/auth/users/${encodeURIComponent(name)}/password`, { password }),
 };
+
+export const webhookApi = {
+  info: () => api("/api/webhook"),
+  subscribe: () => post("/api/webhook/subscribe"),
+};

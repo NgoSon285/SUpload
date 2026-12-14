@@ -1,7 +1,8 @@
 """Đồng bộ bình luận của các Page (qua API) và áp quy tắc tự động.
 
-Ứng dụng chạy trên máy nên không nhận được webhook của Facebook: luồng nền hỏi định kỳ
-(mặc định 3 phút/lần) bình luận mới của các bài trong vài ngày gần đây.
+Chạy trên máy tính thì không nhận được webhook của Facebook: luồng nền hỏi định kỳ (mặc định 3 phút/lần)
+bình luận mới của các bài trong vài ngày gần đây. Chạy trên máy chủ và đã bật webhook cho Page (api/webhooks.py):
+Facebook báo ngay khi có bình luận, luồng nền chỉ hỏi dự phòng 30 phút/lần.
 Lần đồng bộ đầu tiên chỉ ghi nhận bình luận cũ, KHÔNG tự trả lời/ẩn, để tránh trả lời hàng loạt bình luận cũ.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from .publisher import Publisher
 
 PERMISSION_CODES = {10, 200, 190, 102}
 RETRY_AFTER_ERROR = timedelta(hours=1)
+WEBHOOK_FALLBACK = timedelta(minutes=30)
 PERMISSION_HELP = ("Token chưa có quyền đọc/quản lý bình luận. Tạo lại User Token với thêm quyền "
                    "pages_read_user_content, pages_manage_engagement và pages_messaging, rồi thêm lại Page.")
 
@@ -34,7 +36,10 @@ def due(data: dict, page: dict, now: datetime) -> bool:
         return False
     st = state(data, page["id"])
     last = parse_dt(st.get("last_at"))
-    wait = RETRY_AFTER_ERROR if st.get("error") else timedelta(minutes=cfg["poll_minutes"])
+    every = timedelta(minutes=cfg["poll_minutes"])
+    if page.get("webhook"):  # Facebook tự báo bình luận mới: chỉ hỏi dự phòng
+        every = max(every, WEBHOOK_FALLBACK)
+    wait = RETRY_AFTER_ERROR if st.get("error") else every
     return last is None or now - last >= wait
 
 
