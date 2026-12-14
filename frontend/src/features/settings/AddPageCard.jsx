@@ -127,7 +127,8 @@ function BrowserTab({ login, onAdded }) {
 }
 
 /** Thêm Page: qua Graph API (khuyên dùng) hoặc qua trình duyệt. */
-export function AddPage({ settings, pages, login, onAdded }) {
+export function AddPage({ settings, pages, login, onAdded, server = false }) {
+  if (server) return <ApiTab settings={settings} existing={pages} onAdded={onAdded} />; // máy chủ: chỉ Graph API
   return (
     <Tabs defaultValue="api" variant="outline" radius="md">
       <Tabs.List>

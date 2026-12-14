@@ -16,6 +16,10 @@ bp = Blueprint("review", __name__, url_prefix="/api/review")
 
 
 def _root() -> Path | None:
+    if services().config.server:  # trên máy chủ: thư mục cố định cạnh dữ liệu
+        p = services().config.base_dir / "review"
+        p.mkdir(parents=True, exist_ok=True)
+        return p
     d = services().store.load()["settings"].get("review_dir")
     return Path(d) if d and Path(d).is_dir() else None
 

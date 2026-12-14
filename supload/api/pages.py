@@ -30,6 +30,8 @@ def list_pages():
 def add_page():
     """Thêm Page thủ công: {kind:"api", fb_page_id, token, name?} hoặc {kind:"browser", url, name?}."""
     body = request.get_json(force=True)
+    if body.get("kind") == "browser" and services().config.server:
+        return error("Trên máy chủ chỉ kết nối Page qua Graph API (Facebook chặn đăng nhập trình duyệt từ máy chủ)")
     try:
         page = pages_domain.new_page(body.get("kind", ""), name=body.get("name", ""), fb_page_id=body.get("fb_page_id", ""),
                                      token=body.get("token", ""), url=body.get("url", ""))

@@ -38,6 +38,9 @@ export default function ReviewPage() {
     <>
       <PageHeader title="Ảnh sản phẩm" desc="Lấy ảnh sản phẩm Shopee / TikTok Shop về máy để làm bài review. Mỗi sản phẩm một thư mục." />
       <Stack maw={820} gap="lg">
+        {state.server ? (
+          <Step n={1} title="Thư mục lưu ảnh"><Text size="sm" c="dimmed">Trên máy chủ, ảnh được lưu trong thư mục dữ liệu của SUpload ({saved}).</Text></Step>
+        ) : (
         <Step n={1} title="Thư mục lưu ảnh" right={saved && <Button size="xs" variant="default" leftSection={<IconFolderOpen size={14} />} onClick={open}>Mở thư mục</Button>}>
           <Group align="flex-end" wrap="nowrap">
             <TextInput
@@ -49,6 +52,7 @@ export default function ReviewPage() {
             <Button onClick={() => saveDir()} disabled={!dir.trim() || dir.trim() === saved}>Lưu</Button>
           </Group>
         </Step>
+        )}
 
         <Step n={2} title="Link sản phẩm">
           <Textarea

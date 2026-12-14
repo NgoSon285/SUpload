@@ -73,6 +73,13 @@ class Config:
     screenshot_dir: Path = field(default=None)  # type: ignore[assignment]
     worker_idle_seconds: float = 10.0
     start_worker: bool = True
+    # chạy như trang web trên máy chủ (SUPLOAD_MODE=server): bắt đăng nhập, tắt tính năng chỉ dùng trên máy tính
+    server: bool = field(default_factory=lambda: os.getenv("SUPLOAD_MODE", "").lower() == "server")
+    public_url: str = field(default_factory=lambda: os.getenv("SUPLOAD_PUBLIC_URL", "").rstrip("/"))  # https://ten-mien
+    secret_key: str = field(default_factory=lambda: os.getenv("SUPLOAD_SECRET_KEY", ""))
+    setup_code: str = field(default_factory=lambda: os.getenv("SUPLOAD_SETUP_CODE", ""))
+    cookie_secure: bool = field(default_factory=lambda: os.getenv("SUPLOAD_COOKIE_SECURE", "1") != "0")
+    trust_proxy: bool = field(default_factory=lambda: os.getenv("SUPLOAD_TRUST_PROXY", "") == "1")
 
     def __post_init__(self):
         b = Path(self.base_dir)
@@ -83,3 +90,21 @@ class Config:
         self.profile_dir = Path(self.profile_dir or b / "fb_profile")
         self.screenshot_dir = Path(self.screenshot_dir or b / "screenshots")
         self.upload_dir.mkdir(parents=True, exist_ok=True)
+        if self.server and not self.secret_key:
+            self.secret_key = _persistent_secret(b / "secret_key")
+
+
+def _persistent_secret(path: Path) -> str:
+    """Khoá ký cookie đăng nhập: tạo một lần, lưu cạnh dữ liệu (quyền 600) để khởi động lại không bị đăng xuất."""
+    import secrets
+
+    if path.exists():
+        return path.read_text().strip()
+    key = secrets.token_urlsafe(48)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(key)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return key

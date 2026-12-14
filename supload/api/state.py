@@ -53,6 +53,14 @@ def _used_today(posts: list[dict], now: datetime) -> int:
     return used
 
 
+def _user_public():
+    from ..domain.users import public
+    from .auth import current_user
+
+    u = current_user()
+    return public(u) if u else None
+
+
 def _page_key(data: dict):
     return lambda p: pages_domain.limit_key(data, p)
 
@@ -78,12 +86,15 @@ def state():
     default = pages_domain.default_page(data)
     per_page = {pg["id"]: _used_today([p for p in data["posts"] if key(p) == pg["id"]], now) for pg in data["pages"]}
     return jsonify(
-        settings=public_settings(settings), posts=posts, log=data["log"][:100],
+        settings={**public_settings(settings), **({"review_dir": str(s.config.base_dir / "review")} if s.config.server else {})},
+        posts=posts, log=data["log"][:100],
         pages=[{**pages_domain.public(pg, default and default["id"]), "health": health.of(data, pg["id"])} for pg in data["pages"]],
         worker=s.runtime.worker, login=s.runtime.login,
         limits={"daily_max": settings["daily_max"], "min_gap": settings["min_gap"],
                 "today": per_page.get(default["id"], 0) if default else 0, "per_page": per_page},
         maintenance={**(data.get("maintenance") or {}), "backups": len(s.maintenance.backups())},
+        server=s.config.server, public_url=s.config.public_url,
+        user=_user_public(),
         comments_unseen=sum(1 for c in data.get("comments", []) if not c.get("seen")),
     )
 

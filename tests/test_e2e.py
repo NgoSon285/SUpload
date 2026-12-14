@@ -3,6 +3,7 @@
 Bỏ qua nếu chưa cài playwright/chromium hoặc chưa build giao diện (web/index.html).
 """
 import json
+import os
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,7 +23,12 @@ def browser():
         try:
             b = p.chromium.launch()
         except Exception as e:  # noqa: BLE001
-            pytest.skip(f"Không mở được Chromium: {e}")
+            # bản Playwright khác bản Chromium có sẵn: thử Chromium cài sẵn trên máy (vd /opt/pw-browsers/chromium)
+            exe = os.getenv("PW_CHROMIUM") or "/opt/pw-browsers/chromium"
+            try:
+                b = p.chromium.launch(executable_path=exe)
+            except Exception:  # noqa: BLE001
+                pytest.skip(f"Không mở được Chromium: {e}")
         yield b
         b.close()
 
@@ -913,3 +919,91 @@ def test_comment_on_published_post_from_queue(page, svc, graph):
     page.get_by_text("Đã bình luận vào bài").first.wait_for()
     page.get_by_test_id("page-comments").wait_for()
     assert graph.by("POST", "/comments")[0]["data"]["message"] == "Link nè: https://s.shopee.vn/x"
+
+
+# ---------------------------------------------------------------- chạy như trang web trên máy chủ
+@pytest.fixture
+def web_page(browser, tmp_path, graph, request):
+    """Ứng dụng ở chế độ máy chủ (bắt đăng nhập) + một tab trình duyệt."""
+    from werkzeug.serving import make_server
+
+    from supload.api import auth
+    from supload.app import create_app
+    from supload.config import Config
+
+    auth.reset_limits()
+    a = create_app(Config(base_dir=tmp_path, start_worker=False, server=True, cookie_secure=False, setup_code="SETUP123"))
+    srv = make_server("127.0.0.1", 0, a, threaded=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    pg = ctx.new_page()
+    pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.base = f"http://127.0.0.1:{srv.server_port}"
+    pg.svc = a.extensions["supload"]
+    yield pg
+    rep = getattr(request.node, "rep_call", None)
+    if rep is not None and rep.failed:
+        out = ROOT / "test-results"
+        out.mkdir(exist_ok=True)
+        pg.screenshot(path=str(out / f"{request.node.name}.png"), full_page=True)
+    ctx.close()
+    srv.shutdown()
+
+
+def test_web_setup_login_users_and_logout(web_page):
+    page = web_page
+    page.goto(page.base)
+    page.get_by_text("Tạo tài khoản quản trị đầu tiên").wait_for()
+    page.get_by_label("Mã thiết lập").fill("sai-ma")
+    page.get_by_label("Mật khẩu").first.fill("matkhau-dai-123")
+    page.get_by_label("Nhập lại mật khẩu").fill("matkhau-dai-123")
+    page.get_by_role("button", name="Tạo tài khoản và vào").click()
+    page.get_by_test_id("auth-error").get_by_text("Mã thiết lập không đúng").wait_for()
+    page.get_by_label("Mã thiết lập").fill("setup123")
+    page.get_by_role("button", name="Tạo tài khoản và vào").click()
+    page.get_by_test_id("account-menu").wait_for()  # đã vào ứng dụng
+
+    # quản lý người dùng: thêm nhân viên
+    page.get_by_test_id("account-menu").click()
+    page.get_by_role("menuitem", name="Quản lý người dùng").click()
+    card = page.get_by_test_id("users-card")
+    card.get_by_label("Tên đăng nhập").fill("nhanvien")
+    card.get_by_label("Mật khẩu").fill("matkhau-nv-123")
+    card.get_by_role("button", name="Thêm").click()
+    card.get_by_text("nhanvien", exact=True).wait_for()
+    assert page.get_by_text("Qua trình duyệt").count() == 0  # máy chủ: chỉ kết nối Page qua Graph API
+
+    # đăng xuất rồi đăng nhập bằng nhân viên: không thấy mục Người dùng
+    page.get_by_test_id("account-menu").click()
+    page.get_by_role("menuitem", name="Đăng xuất").click()
+    page.get_by_text("Đăng nhập để tiếp tục").wait_for()
+    page.get_by_label("Tên đăng nhập").fill("nhanvien")
+    page.get_by_label("Mật khẩu").fill("sai-mat-khau")
+    page.get_by_role("button", name="Đăng nhập").click()
+    page.get_by_test_id("auth-error").get_by_text("Sai tên đăng nhập").wait_for()
+    page.get_by_label("Mật khẩu").fill("matkhau-nv-123")
+    page.get_by_role("button", name="Đăng nhập").click()
+    page.get_by_test_id("account-menu").wait_for()
+    page.get_by_test_id("account-menu").click()
+    assert page.get_by_role("menuitem", name="Quản lý người dùng").count() == 0
+    page.keyboard.press("Escape")
+    nav(page, "Cài đặt")
+    page.get_by_text("Giới hạn an toàn").wait_for()
+    assert page.get_by_test_id("users-card").count() == 0
+    assert page.errors == []
+
+
+def test_web_session_expiry_shows_login(web_page):
+    page = web_page
+    from supload.domain import users
+    with page.svc.store.transaction() as data:
+        users.add(data, "admin", "matkhau-dai-123", "admin")
+    page.goto(page.base)
+    page.get_by_label("Tên đăng nhập").fill("admin")
+    page.get_by_label("Mật khẩu").fill("matkhau-dai-123")
+    page.get_by_role("button", name="Đăng nhập").click()
+    page.get_by_test_id("account-menu").wait_for()
+    with page.svc.store.transaction() as data:  # đổi mật khẩu ở nơi khác -> phiên này hết hiệu lực
+        users.set_password(users.find(data, "admin"), "mat-khau-moi-999")
+    page.get_by_text("Đăng nhập để tiếp tục").wait_for(timeout=10000)  # lần làm mới trạng thái kế tiếp

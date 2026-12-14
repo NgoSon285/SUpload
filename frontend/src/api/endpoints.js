@@ -115,3 +115,15 @@ export const settingsApi = {
   browser: (action, pageId) => post(`/api/browser/${action}`, pageId ? { page_id: pageId } : {}),
   donut: () => api("/api/donut"),
 };
+
+export const authApi = {
+  me: () => api("/api/auth/me"),
+  login: (username, password, remember = true) => post("/api/auth/login", { username, password, remember }),
+  setup: (code, username, password) => post("/api/auth/setup", { code, username, password }),
+  logout: () => post("/api/auth/logout"),
+  changePassword: (current, next) => post("/api/auth/password", { current, new: next }),
+  users: () => api("/api/auth/users"),
+  addUser: (username, password, role) => post("/api/auth/users", { username, password, role }),
+  removeUser: (name) => api(`/api/auth/users/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  resetPassword: (name, password) => post(`/api/auth/users/${encodeURIComponent(name)}/password`, { password }),
+};

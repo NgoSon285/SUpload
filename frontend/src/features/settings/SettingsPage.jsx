@@ -10,6 +10,7 @@ import { pagesOf } from "../../lib/page";
 import { when } from "../../lib/time";
 import { AddPage } from "./AddPageCard";
 import { AppCard } from "./AppCard";
+import { UsersCard } from "../auth/UsersCard";
 import { PagesCard } from "./PagesCard";
 import { GAPS, Step } from "./ui";
 
@@ -68,7 +69,7 @@ export default function SettingsPage() {
         </Step>
 
         <Step n={2} title="Thêm Page">
-          <AddPage settings={s} pages={pages} login={state.login} onAdded={refresh} />
+          <AddPage settings={s} pages={pages} login={state.login} onAdded={refresh} server={!!state.server} />
         </Step>
 
         <Step n={3} title="Cách đăng">
@@ -76,7 +77,7 @@ export default function SettingsPage() {
             checked={f.fb_schedule} onChange={set("fb_schedule")} label="Hẹn giờ trên Facebook (Page qua API)" data-testid="fb-schedule" disabled={!hasApi && pages.length > 0}
             description="Bài hẹn từ 12 phút tới 30 ngày được gửi lên Facebook ngay để Facebook tự đăng đúng giờ, kể cả khi bạn tắt máy. Tắt đi thì ứng dụng tự đăng khi tới giờ (phải để ứng dụng chạy)."
           />
-          <Switch
+          {!state.server && <><Switch
             checked={f.headless} onChange={set("headless")} label="Chạy ẩn trình duyệt (Page qua trình duyệt)" disabled={!hasBrowser}
             description="Không hiện cửa sổ khi đăng. Nên tắt trong vài lần đầu để theo dõi."
           />
@@ -93,7 +94,7 @@ export default function SettingsPage() {
                 placeholder={s.donut_token_set ? `đã lưu${s.donut_token_tail ? ` (…${s.donut_token_tail})` : ""}` : "dán token"}
               />
             </Group>
-          </div>
+          </div></>}
         </Step>
 
         <Step n={4} title="Giới hạn an toàn">
@@ -167,9 +168,13 @@ export default function SettingsPage() {
           </Group>
         </Step>
 
-        <Step n={7} title="Ứng dụng">
-          <AppCard />
-        </Step>
+        {state.server ? (
+          state.user?.role === "admin" && <div id="users"><Step n={7} title="Người dùng"><UsersCard me={state.user} /></Step></div>
+        ) : (
+          <Step n={7} title="Ứng dụng">
+            <AppCard />
+          </Step>
+        )}
       </Stack>
 
       <Affix position={{ bottom: 20, left: "50%" }} style={{ transform: "translateX(-50%)" }}>

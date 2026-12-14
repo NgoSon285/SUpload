@@ -2,7 +2,10 @@
 import json
 from types import SimpleNamespace
 
-import httpx
+try:  # openai >= 3 dùng httpx2, bản cũ dùng httpx
+    import httpx2 as httpx
+except ImportError:  # pragma: no cover
+    import httpx
 import openai
 import pytest
 

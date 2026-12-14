@@ -9,7 +9,9 @@ import {
   IconDeviceDesktop, IconSend, IconBooks, IconChartBar, IconPhotoDown,
 } from "@tabler/icons-react";
 
-import { stateApi } from "../api/endpoints";
+import { authApi, stateApi } from "../api/endpoints";
+import { AccountMenu } from "../features/auth/AccountMenu";
+import { AuthScreen } from "../features/auth/AuthScreen";
 import ComposePage from "../features/compose/ComposePage";
 import CommentsPage from "../features/comments/CommentsPage";
 import FlowPage from "../features/flow/FlowPage";
@@ -75,7 +77,22 @@ function ConnectionCard({ state, onClick }) {
   );
 }
 
+/** Chạy trên máy chủ thì phải đăng nhập trước; chạy trên máy tính thì vào thẳng. */
 export default function App() {
+  const [auth, setAuth] = useState(null); // {server, user, needs_setup}
+  const check = useCallback(() => authApi.me().then(setAuth, () => setAuth({ server: false, user: null, offline: true })), []);
+  useEffect(() => { check(); }, [check]);
+  useEffect(() => {
+    const onExpired = () => setAuth((a) => (a?.server ? { ...a, user: null } : a));
+    window.addEventListener("supload:unauthorized", onExpired);
+    return () => window.removeEventListener("supload:unauthorized", onExpired);
+  }, []);
+  if (!auth) return null;
+  if (auth.server && !auth.user) return <AuthScreen needsSetup={auth.needs_setup} onDone={check} />;
+  return <Shell user={auth.server ? auth.user : null} onLogout={() => setAuth({ ...auth, user: null, needs_setup: false })} />;
+}
+
+function Shell({ user, onLogout }) {
   const [state, setState] = useState(null);
   const [offline, setOffline] = useState(false);
   const [view, setViewRaw] = useState(() => storage.get("view", "compose"));
@@ -138,6 +155,7 @@ export default function App() {
               ) : (
                 <Badge color="teal" variant="light" leftSection="●" style={{ textTransform: "none" }}>Sẵn sàng</Badge>
               )}
+              {user && <AccountMenu user={user} onLogout={onLogout} onUsers={() => { setView("settings"); setTimeout(() => document.getElementById("users")?.scrollIntoView({ behavior: "smooth" }), 400); }} />}
             </Group>
           </Group>
         </AppShell.Header>

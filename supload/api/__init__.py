@@ -14,8 +14,9 @@ def error(message: str, status: int = 400, **extra):
 
 
 def register(app: Flask) -> None:
-    from . import ai, comments, recycle, flows, imports, insights, library, pages, posts, review, settings, state, system
+    from . import ai, auth, comments, recycle, flows, imports, insights, library, pages, posts, review, settings, state, system
 
     for bp in (state.bp, posts.bp, flows.bp, settings.bp, pages.bp, imports.bp, library.bp, insights.bp, ai.bp, system.bp, comments.bp,
-               recycle.bp, review.bp):
+               recycle.bp, review.bp, auth.bp):
         app.register_blueprint(bp)
+    auth.install(app)

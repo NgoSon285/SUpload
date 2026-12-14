@@ -62,6 +62,8 @@ class Publisher:
             self.last_fb_id = res.get("post_id") or res.get("id")
             return f"id={self.last_fb_id}"
         self.last_fb_id = None
+        if self.config.server:
+            raise ValueError("Page qua trình duyệt không đăng được khi SUpload chạy trên máy chủ: kết nối lại Page qua Graph API")
         return self._publish_browser(post, page, settings)
 
     def instagram(self, page: dict) -> facebook.InstagramPoster:
