@@ -3,6 +3,9 @@
 Ứng dụng chạy trên máy tính của bạn, có giao diện web để **soạn bài, hẹn giờ, xếp lịch hàng loạt bằng Flow kéo thả**
 và tự đăng lên **Facebook Page** mà bạn quản lý.
 
+> Muốn dùng như **trang web trên máy chủ** (mở từ điện thoại, máy khác, có đăng nhập, không cần để máy tính bật)?
+> Xem [mục 15: Đưa lên máy chủ (VPS)](#15-đưa-lên-máy-chủ-vps-để-dùng-như-trang-web).
+
 Có 2 cách đăng:
 
 |                | **Graph API** (khuyên dùng)               | **Trình duyệt**                                      |
@@ -548,13 +551,14 @@ packaging/                    Đóng gói SUpload.exe (PyInstaller spec, launche
 
 supload/                      Backend (Python, Flask)
   app.py                      create_app(config): ghép các phần lại (application factory)
-  config.py                   Đường dẫn & cài đặt mặc định (không dùng biến toàn cục)
+  wsgi.py                     Lối vào khi chạy trên máy chủ (gunicorn), xem mục 15
+  config.py                   Đường dẫn & cài đặt mặc định (không dùng biến toàn cục); SUPLOAD_MODE=server
   storage.py                  Store: đọc/ghi data.json an toàn luồng, transaction
   domain/                     Nghiệp vụ thuần, không phụ thuộc Flask/mạng
     posts.py                    vòng đời bài: pending → running/scheduled → done/error
     pages.py                    các Page đã kết nối, chuyển dữ liệu kiểu cũ
     health.py                   tình trạng kết nối từng Page, lỗi Facebook dễ hiểu
-    flows.py  settings.py
+    flows.py  settings.py  users.py (tài khoản đăng nhập trên máy chủ)
     planner.py                  giới hạn an toàn: tính thời điểm đăng thực tế
   integrations/               Giao tiếp bên ngoài
     facebook.py                 Graph API (đăng, hẹn giờ, huỷ, kiểm tra)
@@ -565,7 +569,9 @@ supload/                      Backend (Python, Flask)
     maintenance.py              sao lưu & dọn dữ liệu hằng ngày
   api/                        HTTP, mỗi file một nhóm tài nguyên (Flask blueprint)
     state.py  posts.py  flows.py  pages.py  settings.py
-  cli/                        Dòng lệnh (fb_poster.py, browser_poster.py)
+    auth.py                     đăng nhập, phân quyền, chống CSRF (chỉ khi chạy trên máy chủ)
+    webhooks.py                 webhook bình luận của Facebook, link ảnh public có chữ ký
+  cli/                        Dòng lệnh (fb_poster.py, browser_poster.py, users.py: tài khoản trên máy chủ)
 
 frontend/src/                 Giao diện (React + Mantine + React Flow)
   app/                        Khung ứng dụng, context dùng chung
@@ -577,11 +583,117 @@ frontend/src/                 Giao diện (React + Mantine + React Flow)
   lib/                        Tiện ích: thời gian, localStorage, form, Page
 
 web/                          Giao diện đã build (không sửa trực tiếp)
+Dockerfile, docker-compose.yml, Caddyfile, .env.server.example   Chạy trên máy chủ (mục 15)
 tests/                        Kiểm thử Python (pytest)
 ```
 
 Nguyên tắc: `api/` chỉ nhận/trả HTTP rồi gọi `domain/` và `services/`; `domain/` không gọi mạng nên test nhanh,
 không cần giả lập; mọi lời gọi Facebook đi qua `integrations/facebook.call` (test thay bằng bản giả).
+
+## 15. Đưa lên máy chủ (VPS) để dùng như trang web
+
+Chạy SUpload trên một máy chủ có tên miền, mở bằng `https://ten-mien-cua-ban` từ bất kỳ đâu. Khác với bản máy tính:
+
+| | Bản máy tính | Bản máy chủ |
+|---|---|---|
+| Đăng nhập | Không cần | **Bắt buộc** (tài khoản quản trị / nhân viên) |
+| Đăng bài | Graph API hoặc Trình duyệt | **Chỉ Graph API** (Facebook chặn đăng nhập trình duyệt từ máy chủ) |
+| Bài hẹn giờ, Instagram | Cần để máy bật | Máy chủ chạy 24/7 |
+| Bình luận mới | Hỏi 3 phút/lần | **Tức thì** qua webhook (hỏi dự phòng 30 phút/lần) |
+| Ảnh cho Instagram | Tải tạm lên Facebook để lấy link | Ảnh JPEG dùng thẳng link của trang |
+
+### Cần chuẩn bị
+
+- Một **VPS** Ubuntu 22.04/24.04, tối thiểu 1 vCPU, 1–2 GB RAM, 20 GB ổ đĩa (nhà cung cấp trong nước hoặc
+  Hetzner, DigitalOcean…). Mở cổng **80** và **443**.
+- Một **tên miền** (hoặc tên miền con, vd `supload.tiembanh.vn`): tạo bản ghi **A** trỏ về IP của VPS.
+- App Facebook như ở [mục 5](#5-kết-nối-page) (App ID, App Secret).
+
+### Các bước
+
+1. Đăng nhập VPS bằng SSH rồi cài Docker:
+
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   ```
+
+2. Tải mã nguồn (repo riêng tư thì dùng [deploy key](https://docs.github.com/authentication/connecting-to-github-with-ssh/managing-deploy-keys) hoặc token):
+
+   ```bash
+   git clone https://github.com/NgoSon285/SUpload.git && cd SUpload
+   ```
+
+3. Tạo file cấu hình rồi sửa `DOMAIN`, `FB_APP_ID`, `FB_APP_SECRET`:
+
+   ```bash
+   cp .env.server.example .env && nano .env
+   ```
+
+4. Chạy (lần đầu mất vài phút để build):
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   Caddy tự xin chứng chỉ HTTPS miễn phí cho tên miền. Cổng 8000 của ứng dụng không mở ra Internet.
+
+5. Lấy **mã thiết lập** trong log:
+
+   ```bash
+   docker compose logs app | grep "Mã thiết lập"
+   ```
+
+   Mở `https://ten-mien-cua-ban`, nhập mã thiết lập, tên đăng nhập và mật khẩu để tạo **tài khoản quản trị**.
+   Mã này để người lạ không chiếm được trang trước bạn.
+
+6. Vào **Cài đặt → Thêm Page** và kết nối Page qua Graph API như bình thường.
+   Thêm tài khoản cho nhân viên ở **Cài đặt → Người dùng** (hoặc menu tài khoản góc phải → *Quản lý người dùng*):
+   - **Quản trị viên**: làm được mọi việc.
+   - **Nhân viên**: soạn bài, lên lịch, trả lời bình luận; không đổi được cài đặt, Page, tài khoản.
+
+7. (Nên làm) **Bình luận tức thì**: **Cài đặt → Bình luận tức thì (Webhook)** có sẵn *Callback URL* và *Verify token*.
+   Trên trang App Facebook: **Webhooks** → chọn **Page** → *Subscribe to this object* → dán 2 giá trị → *Verify and save* →
+   bật trường **feed**. Quay lại SUpload bấm **Bật cho các Page**. Token cần thêm quyền `pages_manage_metadata`.
+
+### Cập nhật phiên bản mới
+
+```bash
+git pull && docker compose up -d --build
+```
+
+### Dữ liệu và sao lưu
+
+Mọi dữ liệu nằm trong thư mục `data/` cạnh `docker-compose.yml`: `data.json`, ảnh/video (`uploads/`), bản sao lưu hằng
+ngày (`backups/`), khoá phiên đăng nhập (`secret_key`). Bản sao lưu hằng ngày nằm **trên cùng ổ đĩa VPS**, nên hãy định kỳ
+chép thư mục `data/` ra nơi khác, ví dụ từ máy tính của bạn:
+
+```bash
+scp -r root@IP-VPS:SUpload/data ./supload-backup-$(date +%F)
+```
+
+Chuyển sang VPS khác: chép thư mục `data/` và file `.env` sang, chạy lại bước 4.
+
+### Quên mật khẩu
+
+Quản trị viên đặt lại mật khẩu cho nhân viên ở **Cài đặt → Người dùng**. Quên mật khẩu quản trị thì chạy trên VPS:
+
+```bash
+docker compose exec app python -m supload.cli.users reset admin
+```
+
+Các lệnh khác: `... users list` (liệt kê), `... users add ten --admin` (thêm tài khoản quản trị).
+
+### Bảo mật
+
+- Mật khẩu được băm (scrypt), phiên đăng nhập là cookie `HttpOnly`, `Secure`, `SameSite`. Đổi mật khẩu thì mọi thiết bị khác bị
+  đăng xuất. Sai mật khẩu 5 lần trong 15 phút thì tạm khoá đăng nhập.
+- Mọi thao tác thay đổi dữ liệu được chống CSRF; webhook chỉ nhận request có chữ ký hợp lệ từ App Secret của bạn.
+- Link ảnh public cho Instagram có chữ ký, không đoán được; thư mục `uploads/` vẫn cần đăng nhập.
+- Các tính năng chỉ dành cho máy tính (hộp chọn thư mục, mở Finder/Explorer, đăng qua trình duyệt, Donut, tự khởi động)
+  bị tắt trên máy chủ.
+- Không mở cổng 8000 ra Internet, chỉ để Caddy (80/443). Cập nhật VPS thường xuyên (`apt upgrade`).
+- App Facebook ở chế độ **Development** chỉ dùng được với Page của người có vai trò trong App: đủ cho bạn và nhóm.
+  Muốn cho người ngoài dùng App của bạn thì cần Meta duyệt App (App Review).
 
 ## Lưu ý
 

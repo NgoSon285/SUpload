@@ -137,3 +137,17 @@ def test_local_mode_has_no_login(client):
 def test_healthz_is_public(c):
     r = c.get("/healthz")
     assert r.status_code == 200 and r.get_json() == {"ok": True}
+
+
+def test_cli_users_add_reset_list(tmp_path, monkeypatch, capsys):
+    from supload.cli import users as cli
+    from supload.domain import users as dom
+    from supload.storage import Store
+    monkeypatch.setenv("SUPLOAD_HOME", str(tmp_path))
+    assert cli.main(["add", "admin", "--admin", "--password", "matkhau-dai-123"]) == 0
+    assert cli.main(["reset", "admin", "--password", "mat-khau-moi-456"]) == 0
+    assert cli.main(["reset", "khongco", "--password", "mat-khau-moi-456"]) == 1
+    assert cli.main(["list"]) == 0
+    assert "admin" in capsys.readouterr().out
+    data = Store(tmp_path / "data.json").load()
+    assert dom.verify(data, "admin", "mat-khau-moi-456") and dom.find(data, "admin")["sv"] == 2
